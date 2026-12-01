@@ -1,218 +1,104 @@
-import { useEffect, useState } from "react";
-
-import { View, Text, Button } from "react-native";
-
-import { useNavigation } from "@react-navigation/native";
-
+import React, { useEffect, useRef, useState } from "react";
+import { View, Text, Button, StyleSheet } from "react-native";
 import api from "./axios/axios";
 
 const HomeScreen = () => {
-  // Estado atual do alarme
-  const [alarmeAtivo, setAlarmeAtivo] = useState(false);
+  const [stateLED, setStateLED] = useState({ value: null });
+  const [luminosidade, setLuminosidade] = useState(null);
+  const [mensagem, setMensagem] = useState("Sincronizando...");
+  const [enviando, setEnviando] = useState(false);
+  const ocupado = useRef(false);
 
-  // Última distância conhecida
-  const [distancia, setDistancia] = useState(0);
-
-  const [limite, setLimite] = useState(15);
-
-  const [intrusao, setIntrusao] = useState(false);
-
-  const navigation = useNavigation();
-
-  // ------------------------------------------------
-  // CAMERA
-  // ------------------------------------------------
-
-  const handleCam = () => {
-    navigation.navigate("Cam");
-  };
-
-  // ------------------------------------------------
-  // CONSULTAR ADAFRUIT IO
-  // ------------------------------------------------
-
+  // Consulta os dois feeds sem sobrepor requisições
   async function atualizarDados() {
-    const consultas = [
-      {
-        nome: "Alarme",
-        executar: api.getAlarme,
-        atualizar: (valor) => {
-          setAlarmeAtivo(String(valor).trim().toLowerCase() === "true");
-        },
-      },
-      {
-        nome: "Distância",
-        executar: api.getDistancia,
-        atualizar: (valor) => {
-          const numero = Number(valor);
-          if (Number.isFinite(numero)) {
-            setDistancia(numero);
-          }
-        },
-      },
-      {
-        nome: "Limite",
-        executar: api.getLimite,
-        atualizar: (valor) => {
-          const numero = Number(valor);
-          if (Number.isFinite(numero)) {
-            setLimite(numero);
-          }
-        },
-      },
-      {
-        nome: "Intrusão",
-        executar: api.getIntrusao,
-        atualizar: (valor) => {
-          setIntrusao(String(valor).trim().toLowerCase() === "true");
-        },
-      },
-    ];
+    if (ocupado.current) return;
+    ocupado.current = true;
 
-    await Promise.all(
-      consultas.map(async ({ nome, executar, atualizar }) => {
-        try {
-          const resposta = await executar();
-          atualizar(resposta.data.value);
-        } catch (error) {
-          console.log(`Erro ao consultar ${nome}:`, {
-            status: error.response?.status,
-            endpoint: error.config?.url,
-            resposta: error.response?.data,
-          });
-        }
-      }),
-    );
-  }
-
-  // ------------------------------------------------
-  // POLLING
-  // ------------------------------------------------
-
-  useEffect(() => {
-    // Atualiza assim que
-    // a tela for aberta
-    atualizarDados();
-
-    // Depois consulta novamente
-    // a cada 3 segundos
-    const intervalo = setInterval(atualizarDados, 3000);
-
-    return () => {
-      clearInterval(intervalo);
-    };
-  }, []);
-
-  // ------------------------------------------------
-  // ARMAR / DESARMAR
-  // ------------------------------------------------
-
-  async function alternarAlarme() {
     try {
-      const novoEstado = !alarmeAtivo;
+      const [respostaLED, respostaLDR] = await Promise.all([
+        api.getLED(),
+        api.getLuminosidade(),
+      ]);
+      const valorLED = String(respostaLED.data.value).trim().toLowerCase();
+      const valorLDR = Number(respostaLDR.data.value);
 
-      await api.setAlarme(novoEstado);
-
-      setAlarmeAtivo(novoEstado);
-
-      if (!novoEstado) {
-        setIntrusao(false);
+      if (valorLED === "true" || valorLED === "false") {
+        setStateLED({ value: valorLED === "true" });
       }
+      if (Number.isFinite(valorLDR) && valorLDR >= 0 && valorLDR <= 100) {
+        setLuminosidade(valorLDR);
+      }
+      setMensagem("Dados sincronizados");
     } catch (error) {
-      console.log("Erro ao alterar alarme:", error.message);
-      console.log("Endpoint:", error.config?.url);
-      console.log("Resposta:", error.response?.data);
+      setMensagem("Não foi possível consultar os feeds.");
+    } finally {
+      ocupado.current = false;
     }
   }
 
-  // ------------------------------------------------
-  // ESTADO VISUAL
-  // ------------------------------------------------
+  // Consulta imediatamente e depois a cada 3 segundos
+  useEffect(() => {
+    atualizarDados();
+    const intervalo = setInterval(atualizarDados, 3000);
+    return () => clearInterval(intervalo);
+  }, []);
+
+  // Publica um novo comando apenas quando o usuário toca no botão
+  async function ledToggle() {
+    if (ocupado.current || stateLED.value === null) return;
+    ocupado.current = true;
+    setEnviando(true);
+    const novoEstado = !stateLED.value;
+
+    try {
+      await api.toggleLED({ value: String(novoEstado) });
+      setStateLED({ value: novoEstado });
+      setMensagem("Comando enviado");
+    } catch (error) {
+      setMensagem("Não foi possível enviar o comando.");
+    } finally {
+      ocupado.current = false;
+      setEnviando(false);
+    }
+  }
 
   return (
-    <View
-      style={{
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
-        padding: 24,
-      }}
-    >
-      <Text
-        style={{
-          fontSize: 28,
-          fontWeight: "bold",
-          marginBottom: 20,
-        }}
-      >
-        Sistema de Alarme
+    <View style={styles.container}>
+      <Text style={styles.titulo}>Controle de iluminação IoT</Text>
+      <Text style={styles.texto}>
+        LED:{" "}
+        {stateLED.value === null
+          ? "Aguardando leitura"
+          : stateLED.value
+            ? "Ligado"
+            : "Desligado"}
       </Text>
-
-      <Text
-        style={{
-          fontSize: 22,
-          marginBottom: 10,
-        }}
-      >
-        {alarmeAtivo ? "ALARME ARMADO" : "ALARME DESARMADO"}
+      <Text style={styles.texto}>
+        Luminosidade:{" "}
+        {luminosidade === null ? "Aguardando leitura" : `${luminosidade}%`}
       </Text>
-
-      <Text
-        style={{
-          fontSize: 20,
-          marginBottom: 20,
-        }}
-      >
-        Distância: {distancia} cm
-      </Text>
-
-      {intrusao ? (
-        <Text
-          style={{
-            color: "red",
-            fontSize: 24,
-            fontWeight: "bold",
-          }}
-        >
-          INTRUSÃO DETECTADA!
-        </Text>
-      ) : (
-        <Text
-          style={{
-            color: "green",
-            fontSize: 20,
-          }}
-        >
-          AMBIENTE SEGURO
-        </Text>
-      )}
-
-      <View
-        style={{
-          marginBottom: 20,
-        }}
-      >
-        <Button
-          title={alarmeAtivo ? "Desarmar Alarme" : "Armar Alarme"}
-          onPress={alternarAlarme}
-          color={alarmeAtivo ? "red" : "green"}
-        />
-      </View>
-
-      <Button title="Abrir Câmera" onPress={handleCam} color="blue" />
-
-      <Text>
-        Limite atual:
-        {limite} cm
-      </Text>
-
-      <Button title="Limite 10 cm" onPress={() => api.setLimite(10)} />
-
-      <Button title="Limite 20 cm" onPress={() => api.setLimite(20)} />
-
-      <Button title="Limite 30 cm" onPress={() => api.setLimite(30)} />
+      <Button
+        title={stateLED.value ? "Desligar LED" : "Ligar LED"}
+        onPress={ledToggle}
+        disabled={enviando || stateLED.value === null}
+        color="#164E82"
+      />
+      <Text style={styles.mensagem}>{mensagem}</Text>
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 24,
+    gap: 16,
+    backgroundColor: "#F4F6F9",
+  },
+  titulo: { fontSize: 24, fontWeight: "bold", color: "#172B40" },
+  texto: { fontSize: 18, color: "#172B40" },
+  mensagem: { fontSize: 16, color: "#334155" },
+});
 
 export default HomeScreen;

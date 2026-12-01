@@ -1,3 +1,4 @@
+
 import axios from "axios";
 
 const api = axios.create({
@@ -11,14 +12,30 @@ const api = axios.create({
 });
 
 const adafruitApi = {
-  // Publica o novo estado do LED
-  toggleLED: (stateLED) => api.post("estadoled/data", stateLED),
+  // LED
+  toggleLED: (stateLED) =>
+    api.post("estadoled/data", stateLED),
 
-  // Consulta o último estado do LED
-  getLED: () => api.get("estadoled/data/last"),
+  getLED: () =>
+    api.get("estadoled/data/last"),
 
-  // Consulta a última leitura do LDR
-  getLuminosidade: () => api.get("luminosidade/data/last"),
+  // Luminosidade
+  getLuminosidade: () =>
+    api.get("luminosidade/data/last"),
+
+  // Modo automático
+  getModoAutomatico: () =>
+    api.get("modoautomatico/data/last"),
+
+  toggleModoAutomatico: (modo) =>
+    api.post("modoautomatico/data", modo),
+
+  // Limite de luminosidade
+  getLimiteLuz: () =>
+    api.get("limiteluz/data/last"),
+
+  atualizarLimiteLuz: (limite) =>
+    api.post("limiteluz/data", limite),
 };
 
 export default adafruitApi;

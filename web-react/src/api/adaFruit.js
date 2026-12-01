@@ -12,7 +12,14 @@ const api = axios.create({
 const adafruitApi = {
   toggleLED: (stateLED) => api.post("estadoled/data", stateLED),
   getLED: () => api.get("estadoled/data/last"),
+
   getLuminosidade: () => api.get("luminosidade/data/last"),
+
+  getModoAutomatico: () => api.get("modoautomatico/data/last"),
+  toggleModoAutomatico: (dados) => api.post("modoautomatico/data", dados),
+
+  getLimiteLuz: () => api.get("limiteluz/data/last"),
+  atualizarLimiteLuz: (dados) => api.post("limiteluz/data", dados),
 };
 
 export default adafruitApi;
